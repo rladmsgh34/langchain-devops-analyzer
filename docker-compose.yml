@@ -1,0 +1,103 @@
+version: '3.8'
+
+name: langchain-devops-analyzer
+
+services:
+  # =============================================================================
+  # AI Analysis Engine (LangChain + FastAPI)
+  # =============================================================================
+  analyzer:
+    build: .
+    container_name: langchain-devops-analyzer
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      # AI Configuration
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GOOGLE_AI_API_KEY=${GOOGLE_AI_API_KEY:-}
+      - AI_MODEL=${AI_MODEL:-gpt-4-turbo}
+
+      # Database connections
+      - CHROMADB_HOST=chromadb
+      - CHROMADB_PORT=8000
+      - REDIS_URL=redis://redis:6379/0
+
+      # Security
+      - JWT_SECRET=${JWT_SECRET:-changeme}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
+
+      # Monitoring
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - ENABLE_METRICS=${ENABLE_METRICS:-true}
+
+    depends_on:
+      - chromadb
+      - redis
+    networks:
+      - analyzer-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # =============================================================================
+  # Vector Database (ChromaDB)
+  # =============================================================================
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: langchain-chromadb
+    ports:
+      - "${CHROMADB_PORT:-8001}:8000"
+    environment:
+      - CHROMA_HOST=0.0.0.0
+      - CHROMA_PORT=8000
+    volumes:
+      - chromadb_data:/chroma/chroma
+    networks:
+      - analyzer-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # =============================================================================
+  # Cache Layer (Redis)
+  # =============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: langchain-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    networks:
+      - analyzer-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  analyzer-network:
+    name: langchain-analyzer-network
+    driver: bridge
+
+# =============================================================================
+# Persistent Volumes
+# =============================================================================
+volumes:
+  chromadb_data:
+    name: langchain-chromadb-data
+  redis_data:
+    name: langchain-redis-data
