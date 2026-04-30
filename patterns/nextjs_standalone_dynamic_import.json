@@ -1,0 +1,24 @@
+{
+  "id": "nextjs_standalone_dynamic_import_meta_pattern",
+  "description": "Next.js output: standalone 모드에서 동적 import된 모듈이 트레이서를 빠져나가 누락되는 메타 패턴 - 개별 모듈을 COPY로 추가하는 것은 두더지 잡기, 근본 해결은 outputFileTracingIncludes 또는 동적 로드 제거",
+  "match": {
+    "all_of": ["Cannot find", ".next/standalone"]
+  },
+  "result": {
+    "pattern_type": "nextjs_standalone_tracer_miss",
+    "confidence": 0.85,
+    "suggested_fixes": [
+      "next.config.js에 outputFileTracingIncludes 추가 - 동적 로드되는 모듈/디렉토리를 명시적으로 포함",
+      "동적 import를 정적 import로 변경 (가능한 경우)",
+      "런타임에 dynamic import가 필요 없다면 해당 코드를 빌드 타임 또는 별도 CI step으로 이동"
+    ],
+    "similar_cases": [
+      {
+        "project": "gwangcheon-shop",
+        "pattern": "11회 연속 standalone 트레이서 누락 (pure-rand → pathe → graceful-fs → ... → c12)",
+        "resolution_time": "outputFileTracingIncludes 적용 시 ~30분"
+      }
+    ],
+    "estimated_time_saved": "180 minutes"
+  }
+}

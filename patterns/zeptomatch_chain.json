@@ -1,0 +1,24 @@
+{
+  "id": "zeptomatch_dependency_chain",
+  "description": "@prisma/dev가 의존하는 zeptomatch의 transitive deps (graphmatch, grammex) 누락 - Next.js standalone 트레이서가 zeptomatch의 동적 패턴 매칭 import를 놓침",
+  "match": {
+    "all_of": ["Cannot find module", "graphmatch"]
+  },
+  "result": {
+    "pattern_type": "prisma_dev_zeptomatch_chain",
+    "confidence": 0.92,
+    "suggested_fixes": [
+      "근본 해결: next.config.js의 outputFileTracingIncludes에 './node_modules/zeptomatch/**', './node_modules/graphmatch/**', './node_modules/grammex/**' 추가",
+      "또는: 컨테이너에서 @prisma/dev 사용 제거 (개발 전용 패키지 - production 런타임에 불필요)",
+      "임시: COPY graphmatch + grammex - 다음 zeptomatch 의존이 또 누락될 수 있음"
+    ],
+    "similar_cases": [
+      {
+        "project": "gwangcheon-shop",
+        "pattern": "@prisma/dev → zeptomatch → graphmatch/grammex",
+        "resolution_time": "옵션 B(@prisma/dev 제거)가 가장 깔끔"
+      }
+    ],
+    "estimated_time_saved": "60 minutes"
+  }
+}

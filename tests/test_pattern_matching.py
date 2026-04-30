@@ -66,6 +66,32 @@ def test_patterns_loaded():
     ids = {p["id"] for p in PATTERNS}
     assert "prisma_dependency_chain_pure_rand" in ids
     assert "filesystem_dependency_graceful_fs" in ids
+    assert "prisma_config_dynamic_import_chain" in ids
+    assert "zeptomatch_dependency_chain" in ids
+    assert "nextjs_standalone_dynamic_import_meta_pattern" in ids
+
+
+def test_exact_match_c12_pattern():
+    """gwangcheon-shop 2026-04-28 실패 클래스 — c12 누락이 정확 매칭돼야 한다."""
+    from main import match_pattern
+
+    error_log = (
+        "Unknown error during config file loading: Error [ERR_MODULE_NOT_FOUND]: "
+        "Cannot find package 'c12' imported from /app/node_modules/@prisma/config/dist/index.js"
+    )
+    result = match_pattern(error_log)
+    assert result is not None
+    assert result["pattern_type"] == "prisma_config_dynamic_import"
+    # 근본 해결책이 첫 번째 fix로 제시되어야 한다
+    assert "outputFileTracingIncludes" in result["suggested_fixes"][0]
+
+
+def test_exact_match_zeptomatch_chain():
+    from main import match_pattern
+
+    result = match_pattern("Error: Cannot find module 'graphmatch'")
+    assert result is not None
+    assert result["pattern_type"] == "prisma_dev_zeptomatch_chain"
 
 
 def test_semantic_match_korean_query():
