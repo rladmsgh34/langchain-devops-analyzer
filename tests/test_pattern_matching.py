@@ -66,3 +66,33 @@ def test_patterns_loaded():
     ids = {p["id"] for p in PATTERNS}
     assert "prisma_dependency_chain_pure_rand" in ids
     assert "filesystem_dependency_graceful_fs" in ids
+
+
+def test_semantic_match_korean_query():
+    """다국어 임베딩 모델 덕분에 한국어 쿼리도 매칭되어야 한다."""
+    import pattern_index
+    from main import SEMANTIC_INDEX_READY
+
+    if not SEMANTIC_INDEX_READY:
+        import pytest
+
+        pytest.skip("ChromaDB unavailable in this environment")
+
+    # 패턴의 토큰("graceful-fs")을 포함하면 한국어 문맥에서도 매칭돼야 한다
+    result = pattern_index.search("graceful-fs 모듈을 찾을 수 없습니다")
+    assert result is not None
+    assert "graceful_fs" in result["id"]
+
+
+def test_semantic_match_korean_unrelated_returns_none():
+    """무관한 한국어 입력은 매칭되지 않아야 한다."""
+    import pattern_index
+    from main import SEMANTIC_INDEX_READY
+
+    if not SEMANTIC_INDEX_READY:
+        import pytest
+
+        pytest.skip("ChromaDB unavailable in this environment")
+
+    result = pattern_index.search("오늘 점심 뭐 먹지")
+    assert result is None
