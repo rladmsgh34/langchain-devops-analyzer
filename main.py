@@ -2,13 +2,48 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Dict, List, Optional, Any
+import json
 import logging
 import os
 from datetime import datetime
+from pathlib import Path
 
 # 로깅 설정
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# 패턴 라이브러리 로드
+PATTERNS_DIR = Path(__file__).parent / "patterns"
+
+
+def load_patterns() -> List[Dict[str, Any]]:
+    """patterns/*.json 파일을 모두 로드한다. 파일명 알파벳 순으로 평가된다."""
+    if not PATTERNS_DIR.exists():
+        logger.warning(f"패턴 디렉토리 없음: {PATTERNS_DIR}")
+        return []
+
+    patterns = []
+    for path in sorted(PATTERNS_DIR.glob("*.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                patterns.append(json.load(f))
+            logger.info(f"패턴 로드: {path.name}")
+        except Exception as e:
+            logger.error(f"패턴 로드 실패 {path.name}: {e}")
+    return patterns
+
+
+PATTERNS: List[Dict[str, Any]] = load_patterns()
+
+
+def match_pattern(error_log: str) -> Optional[Dict[str, Any]]:
+    """첫 번째로 매칭되는 패턴의 result를 반환. 없으면 None."""
+    for pattern in PATTERNS:
+        match_rules = pattern.get("match", {})
+        all_of = match_rules.get("all_of", [])
+        if all_of and all(token in error_log for token in all_of):
+            return pattern["result"]
+    return None
 
 # FastAPI 앱 초기화
 app = FastAPI(
@@ -63,41 +98,11 @@ async def analyze_error(request: AnalysisRequest):
     """
     logger.info(f"분석 요청 수신: {request.framework} 프레임워크")
 
-    # 실제 검증된 Prisma v7 의존성 체인 패턴
-    if "Cannot find module" in request.error_log:
-        if "pure-rand" in request.error_log:
-            return AnalysisResult(
-                pattern_type="prisma_dependency_chain",
-                confidence=0.95,
-                suggested_fixes=[
-                    "COPY --from=builder /app/node_modules/pure-rand ./node_modules/pure-rand",
-                    "다음 예상 누락: pathe, proper-lockfile, graceful-fs"
-                ],
-                similar_cases=[{
-                    "project": "gwangcheon-shop",
-                    "pattern": "Prisma v7 의존성 체인",
-                    "resolution_time": "5 minutes"
-                }],
-                estimated_time_saved="90 minutes"
-            )
-        elif "graceful-fs" in request.error_log:
-            return AnalysisResult(
-                pattern_type="filesystem_dependency",
-                confidence=0.90,
-                suggested_fixes=[
-                    "COPY --from=builder /app/node_modules/graceful-fs ./node_modules/graceful-fs",
-                    "COPY --from=builder /app/node_modules/retry ./node_modules/retry",
-                    "COPY --from=builder /app/node_modules/signal-exit ./node_modules/signal-exit"
-                ],
-                similar_cases=[{
-                    "project": "gwangcheon-shop",
-                    "pattern": "proper-lockfile → graceful-fs 체인",
-                    "resolution_time": "3 minutes"
-                }],
-                estimated_time_saved="120 minutes"
-            )
+    matched = match_pattern(request.error_log)
+    if matched is not None:
+        return AnalysisResult(**matched)
 
-    # 기본 응답
+    # 매칭되는 패턴이 없을 때 기본 응답
     return AnalysisResult(
         pattern_type="unknown",
         confidence=0.50,
@@ -105,6 +110,22 @@ async def analyze_error(request: AnalysisRequest):
         similar_cases=[],
         estimated_time_saved="30 minutes"
     )
+
+
+@app.get("/patterns")
+async def list_patterns():
+    """현재 로드된 패턴 목록을 반환합니다."""
+    return {
+        "count": len(PATTERNS),
+        "patterns": [
+            {
+                "id": p.get("id"),
+                "description": p.get("description"),
+                "match": p.get("match"),
+            }
+            for p in PATTERNS
+        ],
+    }
 
 # 학습 엔드포인트
 @app.post("/learn-success")
