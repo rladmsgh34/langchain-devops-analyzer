@@ -42,15 +42,17 @@ class AnalysisResult(BaseModel):
 # 헬스체크 엔드포인트
 @app.get("/health")
 async def health_check():
+    # 현재 PoC 단계: AI 서비스 통합이 미구현 상태이므로 정직하게 보고한다.
     return {
         "status": "healthy",
         "timestamp": datetime.utcnow().isoformat(),
         "version": "1.0.0",
         "ai_services": {
-            "langchain": "available",
-            "chromadb": "connected",
-            "redis": "connected"
-        }
+            "langchain": "not_configured",
+            "chromadb": "not_configured",
+            "redis": "not_configured"
+        },
+        "note": "현재는 하드코딩된 패턴 매칭만 동작합니다. LangChain/ChromaDB/Redis 통합은 미구현 상태입니다."
     }
 
 # 에러 분석 엔드포인트

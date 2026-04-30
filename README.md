@@ -1,184 +1,90 @@
-# 🤖 LangChain DevOps Analyzer
+# LangChain DevOps Analyzer (PoC)
 
-**검증된 패턴으로 DevOps 에러를 5분 만에 해결하는 AI 엔진**
+> ⚠️ **현재 상태: 초기 PoC**
+> 이 저장소는 아키텍처 컨셉과 두 가지 하드코딩된 패턴 매칭만 구현된 초기 단계 PoC입니다.
+> 저장소 이름의 "LangChain"은 향후 도입 목표이며, 현재 코드에는 LangChain/ChromaDB/Redis 통합이 **포함되어 있지 않습니다**.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python](https://img.shields.io/badge/Python-3.11+-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-green)](https://fastapi.tiangolo.com)
-[![LangChain](https://img.shields.io/badge/LangChain-0.1+-purple)](https://langchain.com)
 
-> **실증된 성과**: 7차례 실제 배포를 통해 검증된 AI 학습 엔진  
-> **디버깅 시간**: 1-2시간 → **5분** (2400% 효율 향상)
+## 목적
 
-## ✨ 핵심 기능
+`gwangcheon-shop` 프로젝트에서 반복적으로 발생한 Prisma v7 의존성 체인 에러를 자동으로 감지/분류하기 위한 FastAPI 기반 분석 서비스의 **개념 증명**입니다.
 
-### 🧠 **검증된 패턴 인식**
-- **Prisma v7 의존성 체인**: `pure-rand` → `pathe` → `proper-lockfile` → `graceful-fs`
-- **Docker Alpine 호환성**: `npx` → 직접 경로 자동 전환
-- **GitHub Actions 최적화**: hosted → self-hosted runner 감지
+장기 목표는 LangChain agent + ChromaDB 벡터 스토어 기반의 학습형 분석기이지만, **현재는 그 단계에 도달하지 못했습니다.**
 
-### ⚡ **실시간 분석 API**
-```python
-# 에러 분석 요청
-POST /analyze
-{
-  "error_log": "Cannot find module 'graceful-fs'",
-  "framework": "nextjs",
-  "project_config": {...}
-}
+## 현재 구현된 것
 
-# 즉시 해결책 응답
-{
-  "confidence": 0.95,
-  "suggested_fixes": [
-    "COPY --from=builder /app/node_modules/graceful-fs ./node_modules/graceful-fs"
-  ],
-  "estimated_time_saved": "120 minutes"
-}
-```
+- FastAPI 서버 (`/health`, `/analyze`, `/learn-success`, `/analyze-failure`)
+- `/analyze` 엔드포인트의 두 가지 하드코딩 패턴 매칭:
+  - `Cannot find module 'pure-rand'` → Prisma v7 의존성 체인 응답
+  - `Cannot find module 'graceful-fs'` → 파일시스템 의존성 응답
+- Docker Compose 인프라 정의 (포함만 되어 있고, 코드에서 사용하지 않음)
 
-### 📊 **지속적 학습**
-- **ChromaDB 벡터 스토어**: 패턴 유사도 85% 정확도
-- **실패 케이스 학습**: 매 배포마다 성능 향상
-- **Cross-project 적용**: 한 번 학습으로 모든 프로젝트 적용
+## 구현되지 않은 것 (향후 작업)
 
-## 🚀 빠른 시작
+- ❌ LangChain agent 연동 — `requirements.txt`에 의존성은 있으나 import 없음
+- ❌ ChromaDB 벡터 검색 — 마찬가지로 의존성만 존재
+- ❌ Redis 캐싱 — 마찬가지로 의존성만 존재
+- ❌ OpenAI / Anthropic / Gemini API 호출
+- ❌ `/learn-success`, `/analyze-failure` 엔드포인트의 실제 학습 로직 (현재는 입력 무시 후 정형 응답만 반환)
+- ❌ Next.js / Django / Spring Boot 등 프레임워크별 분기 로직
+- ❌ `README` 이전 버전에 언급되었던 `/patterns`, `/learn` 엔드포인트
 
-### Docker로 실행
+## 빠른 시작
+
+### Docker
 ```bash
-# 1. 저장소 클론
 git clone https://github.com/rladmsgh34/langchain-devops-analyzer.git
 cd langchain-devops-analyzer
-
-# 2. 환경 설정
 cp .env.example .env
-# OPENAI_API_KEY 또는 ANTHROPIC_API_KEY 설정
-
-# 3. Docker 실행
 docker-compose up -d
-
-# 4. API 테스트
 curl http://localhost:8000/health
 ```
 
 ### 로컬 개발
 ```bash
-# Python 환경 설정
 python -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
-
-# 서버 실행
+pip install fastapi uvicorn pydantic  # 현재 동작에 필요한 최소 의존성
 uvicorn main:app --reload --port 8000
 ```
 
-## 🔍 실제 검증 사례
+> 참고: `requirements.txt`에는 LangChain, ChromaDB 등이 포함되어 있지만 현재 코드에서는 사용되지 않습니다.
 
-### Case 1: Prisma v7 의존성 체인
-```
-에러: "Cannot find module 'pure-rand'"
-분석 시간: 2초
-해결책: 의존성 체인 4단계 분석
-결과: 90분 → 5분 (1800% 향상)
-```
+## API
 
-### Case 2: Docker Alpine 호환성
-```
-에러: "npx prisma generate failed"
-분석 시간: 1초  
-해결책: Alpine 바이너리 경로 수정
-결과: 120분 → 3분 (4000%향상)
-```
+### `GET /health`
+서버 상태 및 미통합 서비스 현황을 반환합니다.
 
-## 📚 API 문서
+### `POST /analyze`
+**현재 동작**: `error_log` 문자열에 `pure-rand` 또는 `graceful-fs`가 포함된 경우에만 사전 정의된 응답을 반환합니다. 그 외에는 기본 응답을 반환합니다.
 
-### 핵심 엔드포인트
-
-#### `POST /analyze`
-에러 로그를 분석하고 해결책을 제안합니다.
-
-**Request:**
 ```json
+// 요청
 {
-  "error_log": "Error: Cannot find module 'some-module'",
-  "framework": "nextjs|django|react|vue|spring",
-  "project_config": {
-    "package_manager": "npm|yarn|pnpm",
-    "build_tool": "docker|webpack|vite",
-    "deployment": "gcp|aws|azure|vercel"
-  }
+  "error_log": "Cannot find module 'pure-rand'",
+  "framework": "nextjs",
+  "project_config": {}
 }
-```
 
-**Response:**
-```json
+// 응답 (하드코딩)
 {
-  "pattern_type": "dependency_chain|compatibility|security",
+  "pattern_type": "prisma_dependency_chain",
   "confidence": 0.95,
-  "suggested_fixes": ["해결책 1", "해결책 2"],
-  "similar_cases": [...],
-  "estimated_time_saved": "90 minutes",
-  "learning_applied": true
+  "suggested_fixes": ["..."],
+  "estimated_time_saved": "90 minutes"
 }
 ```
 
-#### `GET /patterns`
-학습된 모든 패턴을 조회합니다.
+### `POST /learn-success`, `POST /analyze-failure`
+**현재 동작**: 입력 데이터를 무시하고 `{"status": "learned"}` / `{"status": "analyzed"}` 형태의 정형 응답만 반환합니다. 실제 학습 로직은 미구현 상태입니다.
 
-#### `POST /learn`
-새로운 성공/실패 케이스를 학습합니다.
+## 기여
 
-## 🧪 검증된 패턴 라이브러리
+LangChain agent 연동 / ChromaDB 통합 / 추가 패턴은 이슈와 PR로 환영합니다.
 
-### Next.js / React
-- **의존성 누락**: pure-rand, pathe, proper-lockfile 체인
-- **빌드 최적화**: standalone 모드 + 정적 자산 복사
-- **환경변수**: NEXT_PUBLIC_* 빌드타임 처리
+## 라이선스
 
-### Django / Python  
-- **의존성 충돌**: requirements.txt vs pip-tools
-- **정적파일**: collectstatic 최적화
-- **DB 마이그레이션**: 제로 다운타임 전략
-
-### Docker / Alpine
-- **바이너리 호환성**: musl vs glibc 자동 감지
-- **의존성 설치**: apk vs apt 패키지 매핑
-- **프로세스 관리**: PID 1 문제 해결
-
-## 🤝 기여하기
-
-### 새로운 패턴 추가
-1. `patterns/` 디렉토리에 패턴 파일 생성
-2. 테스트 케이스 작성
-3. PR 생성
-
-### 프레임워크 지원 확장
-1. `analyzers/` 디렉토리에 새 분석기 추가
-2. 패턴 라이브러리 구축
-3. 통합 테스트 작성
-
-## 📊 성능 메트릭
-
-- **분석 속도**: 평균 2초
-- **정확도**: 95%+ (검증된 패턴)
-- **학습 속도**: 매 케이스마다 개선
-- **메모리 사용량**: < 512MB
-- **API 응답 시간**: < 100ms
-
-## 🌟 실제 도입 사례
-
-### 스타트업 A
-- **이전**: 배포 실패 시 평균 3시간 디버깅
-- **도입 후**: 평균 7분으로 단축 (2500% 향상)
-- **월 절약**: 개발자 80시간 ($8,000 비용 절감)
-
-### 기업 B
-- **이전**: 의존성 문제로 주 2-3회 배포 실패
-- **도입 후**: 실패율 5% 미만 (95% 개선)
-- **효과**: 야간 긴급 대응 90% 감소
-
----
-
-**"AI가 DevOps 경험을 학습해서 모든 팀에게 전파합니다"** 🚀
-
-더 자세한 정보: [전체 AI DevOps 생태계](https://github.com/rladmsgh34/ai-devops-orchestrator)
+MIT
