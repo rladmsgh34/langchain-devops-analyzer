@@ -1,0 +1,23 @@
+{
+  "id": "prisma_dependency_chain_pure_rand",
+  "description": "Prisma v7 의존성 체인 - pure-rand 누락",
+  "match": {
+    "all_of": ["Cannot find module", "pure-rand"]
+  },
+  "result": {
+    "pattern_type": "prisma_dependency_chain",
+    "confidence": 0.95,
+    "suggested_fixes": [
+      "COPY --from=builder /app/node_modules/pure-rand ./node_modules/pure-rand",
+      "다음 예상 누락: pathe, proper-lockfile, graceful-fs"
+    ],
+    "similar_cases": [
+      {
+        "project": "gwangcheon-shop",
+        "pattern": "Prisma v7 의존성 체인",
+        "resolution_time": "5 minutes"
+      }
+    ],
+    "estimated_time_saved": "90 minutes"
+  }
+}

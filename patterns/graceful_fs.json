@@ -1,0 +1,24 @@
+{
+  "id": "filesystem_dependency_graceful_fs",
+  "description": "proper-lockfile 의존 체인 - graceful-fs 누락",
+  "match": {
+    "all_of": ["Cannot find module", "graceful-fs"]
+  },
+  "result": {
+    "pattern_type": "filesystem_dependency",
+    "confidence": 0.90,
+    "suggested_fixes": [
+      "COPY --from=builder /app/node_modules/graceful-fs ./node_modules/graceful-fs",
+      "COPY --from=builder /app/node_modules/retry ./node_modules/retry",
+      "COPY --from=builder /app/node_modules/signal-exit ./node_modules/signal-exit"
+    ],
+    "similar_cases": [
+      {
+        "project": "gwangcheon-shop",
+        "pattern": "proper-lockfile → graceful-fs 체인",
+        "resolution_time": "3 minutes"
+      }
+    ],
+    "estimated_time_saved": "120 minutes"
+  }
+}
