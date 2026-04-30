@@ -1,0 +1,24 @@
+{
+  "id": "prisma_config_dynamic_import_chain",
+  "description": "@prisma/config가 prisma.config.ts를 동적 로드하면서 c12 등 transitive deps 누락 - Next.js standalone 트레이서가 동적 import를 추적하지 못해 발생",
+  "match": {
+    "all_of": ["Cannot find package 'c12'", "@prisma/config"]
+  },
+  "result": {
+    "pattern_type": "prisma_config_dynamic_import",
+    "confidence": 0.95,
+    "suggested_fixes": [
+      "근본 해결: next.config.js에 outputFileTracingIncludes 추가 — './node_modules/@prisma/**', './node_modules/.prisma/**', './prisma/**'",
+      "또는: 컨테이너 런타임에서 prisma migrate deploy 제거. 마이그레이션은 별도 CI step에서 실행하고 앱 컨테이너는 @prisma/client만 사용",
+      "임시 해결(권장 안 함): COPY --from=builder /app/node_modules/c12 ./node_modules/c12 - 곧 다른 transitive dep이 누락될 가능성 높음"
+    ],
+    "similar_cases": [
+      {
+        "project": "gwangcheon-shop",
+        "pattern": "prisma.config.ts 동적 로드 → @prisma/config → c12 누락",
+        "resolution_time": "근본 해결 시 30분, 두더지 잡기 시 수 시간"
+      }
+    ],
+    "estimated_time_saved": "150 minutes"
+  }
+}
