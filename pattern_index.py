@@ -115,6 +115,21 @@ def is_ready() -> bool:
     return _collection is not None
 
 
+def add_document(doc_id: str, document: str) -> bool:
+    """런타임에 새 문서를 인덱스에 추가한다 (학습 케이스용).
+
+    이미 같은 ID가 있으면 덮어쓴다(upsert).
+    """
+    if _collection is None:
+        return False
+    try:
+        _collection.upsert(documents=[document], ids=[doc_id])
+        return True
+    except Exception as e:
+        logger.error(f"ChromaDB add_document 실패 ({doc_id}): {e}")
+        return False
+
+
 def search(
     query: str, max_distance: Optional[float] = None
 ) -> Optional[Dict[str, Any]]:
