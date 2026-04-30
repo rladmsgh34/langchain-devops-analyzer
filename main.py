@@ -8,6 +8,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+import learning_store
 import pattern_index
 
 # 로깅 설정
@@ -37,6 +38,7 @@ def load_patterns() -> List[Dict[str, Any]]:
 
 PATTERNS: List[Dict[str, Any]] = load_patterns()
 SEMANTIC_INDEX_READY: bool = pattern_index.init_index(PATTERNS)
+learning_store.init_db()
 
 
 def match_pattern(error_log: str) -> Optional[Dict[str, Any]]:
@@ -47,6 +49,40 @@ def match_pattern(error_log: str) -> Optional[Dict[str, Any]]:
         if all_of and all(token in error_log for token in all_of):
             return pattern["result"]
     return None
+
+
+def _learned_case_to_result(semantic: Dict[str, Any]) -> "AnalysisResult":
+    """ChromaDB가 반환한 학습 케이스 ID를 AnalysisResult로 변환한다."""
+    chroma_id = semantic["id"]
+    case_id = int(chroma_id.removeprefix(learning_store.LEARNED_PREFIX))
+    cases = learning_store.list_cases(case_type="success", limit=1000)
+    case = next((c for c in cases if c["id"] == case_id), None)
+    if case is None:
+        # 인덱스에는 있지만 DB에는 없는 비정상 상태 — fallback
+        return AnalysisResult(
+            pattern_type="learned_case_missing",
+            confidence=round(semantic["similarity"], 2),
+            suggested_fixes=["학습 케이스 조회 실패 — DB와 인덱스가 동기화되지 않음"],
+            similar_cases=[],
+            estimated_time_saved="unknown",
+            match_method="semantic",
+        )
+    return AnalysisResult(
+        pattern_type="learned_success_case",
+        confidence=round(semantic["similarity"], 2),
+        suggested_fixes=case.get("fixes_applied") or [],
+        similar_cases=[
+            {
+                "source": "learned_case",
+                "case_id": case["id"],
+                "framework": case.get("framework"),
+                "notes": case.get("notes"),
+                "created_at": case.get("created_at"),
+            }
+        ],
+        estimated_time_saved="based_on_prior_success",
+        match_method="semantic",
+    )
 
 # FastAPI 앱 초기화
 app = FastAPI(
@@ -92,7 +128,8 @@ async def health_check():
             "redis": "not_configured",
         },
         "patterns_loaded": len(PATTERNS),
-        "note": "정확 매칭 + ChromaDB 기반 의미 매칭. LangChain/Redis 통합은 미구현.",
+        "learning_cases": learning_store.count_cases(),
+        "note": "정확 매칭 + 의미 매칭(큐레이션 패턴 + 학습 케이스). LangChain/Redis 미구현.",
     }
 
 # 에러 분석 엔드포인트
@@ -111,9 +148,12 @@ async def analyze_error(request: AnalysisRequest):
     if matched is not None:
         return AnalysisResult(**matched, match_method="exact")
 
-    # 2. 의미 매칭 (ChromaDB)
+    # 2. 의미 매칭 (ChromaDB) — 큐레이션 패턴 + 학습된 성공 케이스
     semantic = pattern_index.search(request.error_log)
     if semantic is not None:
+        if learning_store.is_learned(semantic["id"]):
+            # 학습 케이스는 큐레이션 패턴과 응답 구조가 다르다 — 별도로 변환
+            return _learned_case_to_result(semantic)
         pattern = next((p for p in PATTERNS if p.get("id") == semantic["id"]), None)
         if pattern is not None:
             base = dict(pattern["result"])
@@ -177,17 +217,102 @@ async def semantic_search(request: SearchRequest):
     }
 
 # 학습 엔드포인트
+class LearnSuccessRequest(BaseModel):
+    error_log: Optional[str] = None
+    framework: Optional[str] = None
+    project_config: Optional[Dict[str, Any]] = None
+    fixes_applied: List[str] = []
+    notes: Optional[str] = None
+
+
+class AnalyzeFailureRequest(BaseModel):
+    error_log: str
+    framework: Optional[str] = None
+    project_config: Optional[Dict[str, Any]] = None
+    notes: Optional[str] = None
+
+
+def _build_learned_document(req: LearnSuccessRequest) -> str:
+    """학습 케이스를 ChromaDB 문서로 변환."""
+    parts: List[str] = []
+    if req.error_log:
+        parts.append(req.error_log)
+    if req.framework:
+        parts.append(req.framework)
+    parts.extend(req.fixes_applied or [])
+    if req.notes:
+        parts.append(req.notes)
+    return " ".join(parts)
+
+
 @app.post("/learn-success")
-async def learn_from_success(data: Dict[str, Any]):
-    """성공한 배포에서 학습합니다."""
-    logger.info("성공 케이스 학습 중...")
-    return {"status": "learned", "timestamp": datetime.utcnow().isoformat()}
+async def learn_from_success(req: LearnSuccessRequest):
+    """성공한 배포 케이스를 학습합니다.
+
+    SQLite에 저장하고, error_log가 있으면 ChromaDB에도 등록해
+    다음 /analyze 호출의 의미 매칭에서 활용되도록 한다.
+    """
+    case_id = learning_store.record_case(
+        case_type="success",
+        error_log=req.error_log,
+        framework=req.framework,
+        project_config=req.project_config,
+        fixes_applied=req.fixes_applied,
+        notes=req.notes,
+    )
+
+    indexed = False
+    if SEMANTIC_INDEX_READY and req.error_log:
+        chroma_id = learning_store.make_chroma_id(case_id)
+        document = _build_learned_document(req)
+        indexed = pattern_index.add_document(chroma_id, document)
+
+    return {
+        "status": "learned",
+        "case_id": case_id,
+        "indexed": indexed,
+        "timestamp": datetime.utcnow().isoformat(),
+    }
+
 
 @app.post("/analyze-failure")
-async def analyze_failure(data: Dict[str, Any]):
-    """실패한 배포를 분석합니다."""
-    logger.info("실패 케이스 분석 중...")
-    return {"status": "analyzed", "timestamp": datetime.utcnow().isoformat()}
+async def analyze_failure(req: AnalyzeFailureRequest):
+    """실패한 배포 케이스를 기록합니다.
+
+    실패 케이스는 ChromaDB에 등록하지 않는다 (해결책이 없으므로
+    유사 매칭 시 도움이 되지 않음). 오프라인 분석/리포트용으로 SQLite에만 저장.
+    """
+    case_id = learning_store.record_case(
+        case_type="failure",
+        error_log=req.error_log,
+        framework=req.framework,
+        project_config=req.project_config,
+        fixes_applied=None,
+        notes=req.notes,
+    )
+    return {
+        "status": "analyzed",
+        "case_id": case_id,
+        "timestamp": datetime.utcnow().isoformat(),
+    }
+
+
+@app.get("/learning-cases")
+async def get_learning_cases(case_type: Optional[str] = None, limit: int = 50):
+    """저장된 학습 케이스를 최신순으로 반환합니다.
+
+    Args:
+        case_type: 'success' 또는 'failure'. 비우면 전체.
+        limit: 최대 개수 (기본 50)
+    """
+    if case_type and case_type not in ("success", "failure"):
+        raise HTTPException(
+            status_code=400, detail="case_type은 'success' 또는 'failure'여야 합니다"
+        )
+    return {
+        "counts": learning_store.count_cases(),
+        "cases": learning_store.list_cases(case_type=case_type, limit=limit),
+    }
 
 if __name__ == "__main__":
     import uvicorn
