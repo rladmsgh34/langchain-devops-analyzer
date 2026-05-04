@@ -84,27 +84,32 @@ def _learned_case_to_result(semantic: Dict[str, Any]) -> "AnalysisResult":
         match_method="semantic",
     )
 
+
 # FastAPI 앱 초기화
 app = FastAPI(
     title="AI DevOps Orchestrator API",
     description="LangChain 기반 자동 트러블슈팅 및 배포 파이프라인",
-    version="1.0.0"
+    version="1.0.0",
 )
 
 # CORS 설정
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5678").split(","),
+    allow_origins=os.getenv(
+        "CORS_ORIGINS", "http://localhost:3000,http://localhost:5678"
+    ).split(","),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 # 데이터 모델
 class AnalysisRequest(BaseModel):
     error_log: str
     project_config: Dict[str, Any]
     framework: str = "unknown"
+
 
 class AnalysisResult(BaseModel):
     pattern_type: str
@@ -113,6 +118,7 @@ class AnalysisResult(BaseModel):
     similar_cases: List[Dict[str, Any]]
     estimated_time_saved: str
     match_method: str = "none"  # "exact" | "semantic" | "none"
+
 
 # 헬스체크 엔드포인트
 @app.get("/health")
@@ -131,6 +137,7 @@ async def health_check():
         "learning_cases": learning_store.count_cases(),
         "note": "정확 매칭 + 의미 매칭(큐레이션 패턴 + 학습 케이스). LangChain/Redis 미구현.",
     }
+
 
 # 에러 분석 엔드포인트
 @app.post("/analyze", response_model=AnalysisResult)
@@ -200,7 +207,9 @@ class SearchRequest(BaseModel):
 async def semantic_search(request: SearchRequest):
     """ChromaDB 기반 패턴 의미 검색 (정확 매칭 없이 직접 호출)."""
     if not SEMANTIC_INDEX_READY:
-        raise HTTPException(status_code=503, detail="ChromaDB 의미 검색이 비활성화돼 있습니다")
+        raise HTTPException(
+            status_code=503, detail="ChromaDB 의미 검색이 비활성화돼 있습니다"
+        )
     result = pattern_index.search(request.query, max_distance=request.max_distance)
     if result is None:
         return {"matched": False}
@@ -215,6 +224,7 @@ async def semantic_search(request: SearchRequest):
             "result": pattern.get("result") if pattern else None,
         },
     }
+
 
 # 학습 엔드포인트
 class LearnSuccessRequest(BaseModel):
@@ -314,6 +324,8 @@ async def get_learning_cases(case_type: Optional[str] = None, limit: int = 50):
         "cases": learning_store.list_cases(case_type=case_type, limit=limit),
     }
 
+
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=8000)

@@ -1,0 +1,94 @@
+name: CI
+
+# PR 트리거 한정 — push마다 분당 비용을 누적하지 않는다.
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  python-lint:
+    name: Python Lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: ruff 설치
+        run: pip install ruff==0.5.7
+
+      - name: ruff 검사
+        # main.py, learning_store.py, pattern_index.py, tests/ 전체
+        run: ruff check .
+
+      - name: ruff 포맷 검사
+        run: ruff format --check .
+
+  compose-validate:
+    name: docker-compose 구문 검증
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: docker compose config 검증
+        # 시크릿 미설정 상태에서도 schema/필수 키 검사
+        run: docker compose -f docker-compose.yml config --quiet
+
+  yaml-lint:
+    name: YAML 구문 검증
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: PyYAML 설치
+        run: pip install pyyaml
+
+      - name: 모든 YAML 파일 syntax 검증
+        run: |
+          python3 -c "
+          import yaml, glob, sys
+          ok = True
+          for f in glob.glob('**/*.yml', recursive=True) + glob.glob('**/*.yaml', recursive=True):
+              try:
+                  yaml.safe_load(open(f))
+                  print(f'OK   {f}')
+              except yaml.YAMLError as e:
+                  ok = False
+                  print(f'FAIL {f}: {e}')
+          sys.exit(0 if ok else 1)
+          "
+
+  # 패턴 JSON 파일 + tests 폴더 무결성 — 패턴 라이브러리가 깨지면 서버 기동 실패하므로
+  # PR 단계에서 catch.
+  patterns-validate:
+    name: 패턴 JSON 검증
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: patterns/*.json syntax 검증
+        run: |
+          python3 -c "
+          import json, glob, sys
+          ok = True
+          for f in glob.glob('patterns/*.json'):
+              try:
+                  with open(f) as fp:
+                      json.load(fp)
+                  print(f'OK   {f}')
+              except json.JSONDecodeError as e:
+                  ok = False
+                  print(f'FAIL {f}: {e}')
+          sys.exit(0 if ok else 1)
+          "

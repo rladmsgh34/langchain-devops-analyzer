@@ -35,7 +35,7 @@ def test_exact_match_no_match():
 def test_semantic_match_pure_rand_variant():
     """정확 토큰 없이도 의미 기반으로 매칭되어야 한다."""
     import pattern_index
-    from main import PATTERNS, SEMANTIC_INDEX_READY
+    from main import SEMANTIC_INDEX_READY
 
     if not SEMANTIC_INDEX_READY:
         import pytest
