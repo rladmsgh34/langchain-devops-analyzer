@@ -87,8 +87,8 @@ def _learned_case_to_result(semantic: Dict[str, Any]) -> "AnalysisResult":
 
 # FastAPI 앱 초기화
 app = FastAPI(
-    title="AI DevOps Orchestrator API",
-    description="LangChain 기반 자동 트러블슈팅 및 배포 파이프라인",
+    title="DevOps Error Analyzer API",
+    description="지휘자 모델의 전문 위성 모듈: 에러 패턴 분석 및 해결책 제안",
     version="1.0.0",
 )
 

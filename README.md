@@ -1,8 +1,7 @@
-# LangChain DevOps Analyzer (PoC)
+# DevOps Error Analyzer (PoC)
 
-> ⚠️ **현재 상태: 초기 PoC**
-> 저장소 이름의 "LangChain"은 향후 도입 목표이며, 현재 코드에는 **LangChain/Redis 통합이 포함되어 있지 않습니다**.
-> ChromaDB는 통합되어 있습니다 (오프라인 sentence-transformers 임베딩 사용).
+> **지휘자(Conductor) 모델의 전문 위성 모듈**
+> 에러 로그를 분석하여 정확 매칭 및 의미 매칭(ChromaDB)을 통해 해결책을 제안합니다.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python](https://img.shields.io/badge/Python-3.11+-blue)](https://python.org)
@@ -10,7 +9,7 @@
 
 ## 목적
 
-`gwangcheon-shop` 프로젝트에서 반복적으로 발생한 Prisma v7 의존성 체인 에러를 자동으로 감지/분류하기 위한 FastAPI 기반 분석 서비스의 **개념 증명**입니다.
+`gwangcheon-shop` 프로젝트에서 반복적으로 발생한 Prisma v7 의존성 체인 에러를 자동으로 감지/분류하기 위한 전문 분석 서비스의 **개념 증명**입니다. 지휘자(Orchestrator)가 에러를 만났을 때 이 모듈을 호출하여 진단 결과를 얻습니다.
 
 ## 현재 구현된 것
 
@@ -37,7 +36,7 @@
 
 ## 구현되지 않은 것
 
-- ❌ LangChain agent 연동 — VM 자원 부족(가용 RAM 3.2GB)으로 보류
+- ❌ LangChain agent 연동 — 향후 도입 검토
 - ❌ Redis 캐싱
 - ❌ OpenAI / Anthropic / Gemini API 호출
 - ❌ Next.js / Django / Spring Boot 등 프레임워크별 분기 로직 (현재는 단순 패턴 매칭이 모든 프레임워크에 동일하게 동작)
@@ -46,8 +45,8 @@
 
 ### Docker
 ```bash
-git clone https://github.com/rladmsgh34/langchain-devops-analyzer.git
-cd langchain-devops-analyzer
+git clone https://github.com/rladmsgh34/devops-error-analyzer.git
+cd devops-error-analyzer
 cp .env.example .env
 docker-compose up -d
 curl http://localhost:8000/health
